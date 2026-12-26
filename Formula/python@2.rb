@@ -5,6 +5,13 @@ class PythonAT2 < Formula
   sha256 "b62c0e7937551d0cc02b8fd5cb0f544f9405bafc9a54d3808ed4594812edef43"
   revision 5
 
+  bottle do
+    root_url "https://github.com/sambrightman/homebrew-patience/releases/download/python@2-2.7.18_5"
+    sha256 arm64_tahoe:  "c092042c072697f5528f81f3ec3173a49edee2cecfcb124778ea0e32148581a9"
+    sha256 tahoe:        "7191adefcbe6d53dc79bc3e1389bc72644e4175374dcfa4334fc6ce13bf99df7"
+    sha256 x86_64_linux: "59716cb0c6353d18038e246d0da7eca845787b67f7a78479a9937fef39494307"
+  end
+
   # setuptools remembers the build flags python is built with and uses them to
   # build packages later. Xcode-only systems need different flags.
   pour_bottle? only_if: :clt_installed
