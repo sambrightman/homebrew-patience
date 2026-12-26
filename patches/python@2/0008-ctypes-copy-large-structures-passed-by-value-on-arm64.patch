@@ -1,0 +1,42 @@
+Copy large structures that ctypes passes by value on arm64, so that the called
+function can't change the caller's.
+From Python 3.8, whose code for this is essentially unchanged in 3.14:
+https://github.com/python/cpython/blob/3.8/Modules/_ctypes/callproc.c
+
+diff --git a/Modules/_ctypes/callproc.c b/Modules/_ctypes/callproc.c
+index f205951..2e3f329 100644
+--- a/Modules/_ctypes/callproc.c
++++ b/Modules/_ctypes/callproc.c
+@@ -1097,6 +1097,12 @@ GetComError(HRESULT errcode, GUID *riid, IUnknown *pIunk)
+ }
+ #endif
+ 
++#if defined(__aarch64__) || defined(__arm64__)
++#define CTYPES_PASS_BY_REF_HACK
++#define POW2(x) (((x & ~(x - 1)) == x) ? x : 0)
++#define IS_PASS_BY_REF(x) (x > 8 || !POW2(x))
++#endif
++
+ /*
+  * Requirements, must be ensured by the caller:
+  * - argtuple is tuple of arguments
+@@ -1196,6 +1202,19 @@ PyObject *_ctypes_callproc(PPROC pProc,
+     }
+     for (i = 0; i < argcount; ++i) {
+         atypes[i] = args[i].ffi_type;
++#ifdef CTYPES_PASS_BY_REF_HACK
++        /* libffi passes a pointer to large structures, so give it a copy. */
++        if (IS_PASS_BY_REF(atypes[i]->size)) {
++            size_t size = atypes[i]->size;
++            void *tmp = alloca(size);
++            if (atypes[i]->type == FFI_TYPE_STRUCT)
++                memcpy(tmp, args[i].value.p, size);
++            else
++                memcpy(tmp, (void *)&args[i].value, size);
++            avalues[i] = tmp;
++        }
++        else
++#endif
+         if (atypes[i]->type == FFI_TYPE_STRUCT)
+             avalues[i] = (void *)args[i].value.p;
+         else

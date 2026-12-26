@@ -1,0 +1,110 @@
+Find libraries that macOS 11 and later only have in the dyld shared cache.
+From Python 3.8, whose code for this is essentially unchanged in 3.14:
+https://github.com/python/cpython/blob/3.8/Lib/ctypes/macholib/dyld.py
+
+diff --git a/Modules/_ctypes/callproc.c b/Modules/_ctypes/callproc.c
+index f205951..2e3f329 100644
+--- a/Modules/_ctypes/callproc.c
++++ b/Modules/_ctypes/callproc.c
+@@ -1438,6 +1457,29 @@ copy_com_pointer(PyObject *self, PyObject *args)
+ }
+ #else
+ 
++#ifdef __APPLE__
++/* Since macOS 11, system libraries are in a shared cache, not in files. The
++ * function is looked up when called, as older versions do not have it. */
++static PyObject *py_dyld_shared_cache_contains_path(PyObject *self, PyObject *args)
++{
++    char *name;
++    unsigned char (*contains_path)(const char *);
++
++    if (!PyArg_ParseTuple(args, "z:_dyld_shared_cache_contains_path", &name))
++        return NULL;
++    if (name == NULL)
++        Py_RETURN_FALSE;
++    contains_path = (unsigned char (*)(const char *))
++        dlsym(RTLD_DEFAULT, "_dyld_shared_cache_contains_path");
++    if (contains_path == NULL) {
++        PyErr_SetString(PyExc_NotImplementedError,
++                        "_dyld_shared_cache_contains_path symbol is missing");
++        return NULL;
++    }
++    return PyBool_FromLong(contains_path(name));
++}
++#endif
++
+ static PyObject *py_dl_open(PyObject *self, PyObject *args)
+ {
+     char *name;
+@@ -1958,6 +2000,10 @@ PyMethodDef _ctypes_module_methods[] = {
+     {"call_commethod", call_commethod, METH_VARARGS },
+     {"_check_HRESULT", check_hresult, METH_VARARGS},
+ #else
++#ifdef __APPLE__
++    {"_dyld_shared_cache_contains_path", py_dyld_shared_cache_contains_path,
++     METH_VARARGS, "check if path is in the shared cache"},
++#endif
+     {"dlopen", py_dl_open, METH_VARARGS,
+      "dlopen(name, flag={RTLD_GLOBAL|RTLD_LOCAL}) open a shared library"},
+     {"dlclose", py_dl_close, METH_VARARGS, "dlclose a library"},
+diff --git a/Lib/ctypes/macholib/dyld.py b/Lib/ctypes/macholib/dyld.py
+index 1fdf8d6..1efd833 100644
+--- a/Lib/ctypes/macholib/dyld.py
++++ b/Lib/ctypes/macholib/dyld.py
+@@ -7,6 +7,12 @@ from framework import framework_info
+ from dylib import dylib_info
+ from itertools import *
+ 
++try:
++    from _ctypes import _dyld_shared_cache_contains_path
++except ImportError:
++    def _dyld_shared_cache_contains_path(*args):
++        raise NotImplementedError
++
+ __all__ = [
+     'dyld_find', 'framework_find',
+     'framework_info', 'dylib_info',
+@@ -132,6 +138,11 @@ def dyld_find(name, executable_path=None, env=None):
+             ), env):
+         if os.path.isfile(path):
+             return path
++        try:
++            if _dyld_shared_cache_contains_path(path):
++                return path
++        except NotImplementedError:
++            pass
+     raise ValueError("dylib %s could not be found" % (name,))
+ 
+ def framework_find(fn, executable_path=None, env=None):
+diff --git a/Lib/ctypes/test/test_macholib.py b/Lib/ctypes/test/test_macholib.py
+index 9779b2f..1ddb68d 100644
+--- a/Lib/ctypes/test/test_macholib.py
++++ b/Lib/ctypes/test/test_macholib.py
+@@ -48,18 +48,22 @@ class MachOTest(unittest.TestCase):
+     @unittest.skipUnless(sys.platform == "darwin", 'OSX-specific test')
+     def test_find(self):
+ 
+-        self.assertEqual(find_lib('pthread'),
+-                             '/usr/lib/libSystem.B.dylib')
++        # On Mac OS 11, system dylibs are only present in the shared cache,
++        # so symlinks like libpthread.dylib -> libSystem.B.dylib will not
++        # be resolved by dyld_find
++        self.assertIn(find_lib('pthread'),
++                      ('/usr/lib/libSystem.B.dylib', '/usr/lib/libpthread.dylib'))
+ 
+         result = find_lib('z')
+         # Issue #21093: dyld default search path includes $HOME/lib and
+         # /usr/local/lib before /usr/lib, which caused test failures if
+         # a local copy of libz exists in one of them. Now ignore the head
+         # of the path.
+-        self.assertRegexpMatches(result, r".*/lib/libz\..*.*\.dylib")
++        self.assertRegexpMatches(result, r".*/lib/libz.*\.dylib")
+ 
+-        self.assertEqual(find_lib('IOKit'),
+-                             '/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit')
++        self.assertIn(find_lib('IOKit'),
++                      ('/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit',
++                       '/System/Library/Frameworks/IOKit.framework/IOKit'))
+ 
+ if __name__ == "__main__":
+     unittest.main()
