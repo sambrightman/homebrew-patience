@@ -64,6 +64,24 @@ jobs:
           ADDED_FORMULAE: ${{ steps.packages-detect.outputs.added_formulae }}
           DELETED_FORMULAE: ${{ steps.packages-detect.outputs.deleted_formulae }}
 
+      # test-bot ignores failures in a formula that has no bottle for this system
+      # yet, but sets its bottle aside.
+      - name: Check that every formula has a bottle
+        if: steps.packages-detect.outputs.testing_formulae
+        env:
+          TESTING_FORMULAE: ${{ steps.packages-detect.outputs.testing_formulae }}
+        run: |
+          failed=0
+          for formula in ${TESTING_FORMULAE//,/ }
+          do
+            if ! compgen -G "${formula##*/}--*.bottle.tar.gz"
+            then
+              echo "::error::No bottle for ${formula}: see the test-bot output above."
+              failed=1
+            fi
+          done
+          exit "${failed}"
+
       - run: |
           brew test-bot --only-casks \
             --testing-casks="$TESTING_CASKS" \
