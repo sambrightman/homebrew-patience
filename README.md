@@ -9,5 +9,7 @@ Perhaps there isn't a need to make it hard to use Python 2 immediately that it i
 
 Or `brew tap sambrightman/patience` and then `brew install <formula>`.
 
+Homebrew asks you to trust taps other than its own first: `brew trust sambrightman/patience`.
+
 ## Documentation
 `brew help`, `man brew` or check [Homebrew's documentation](https://docs.brew.sh).
