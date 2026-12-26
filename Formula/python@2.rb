@@ -3,38 +3,21 @@ class PythonAT2 < Formula
   homepage "https://www.python.org/"
   url "https://www.python.org/ftp/python/2.7.18/Python-2.7.18.tar.xz"
   sha256 "b62c0e7937551d0cc02b8fd5cb0f544f9405bafc9a54d3808ed4594812edef43"
-  revision 4
-
-  bottle do
-    root_url "https://github.com/sambrightman/homebrew-patience/releases/download/python@2-2.7.18_4"
-    sha256 monterey:     "348fcfb012000d9e2023aad36988d65e83e41bc2c1b5eb5a3e1ac879635df9d8"
-    sha256 x86_64_linux: "20ed80f08fd8e73239b51783ecd415246d44912d13cce28edc16a4d3e13864c6"
-  end
+  revision 5
 
   # setuptools remembers the build flags python is built with and uses them to
   # build packages later. Xcode-only systems need different flags.
-  pour_bottle? do
-    reason <<~EOS
-      The bottle needs the Apple Command Line Tools to be installed.
-        You can install them, if desired, with:
-          xcode-select --install
-    EOS
-    satisfy { !OS.mac? || MacOS::CLT.installed? }
-  end
+  pour_bottle? only_if: :clt_installed
 
-  depends_on "pkg-config" => :build
+  depends_on "pkgconf" => :build
   depends_on "gdbm"
-  depends_on "openssl@1.1"
   depends_on "readline"
+  depends_on "sambrightman/patience/openssl@1.1"
   depends_on "sqlite"
-  unless OS.mac?
-    depends_on "linuxbrew/xorg/xorg" if build.with? "tcl-tk" # rubocop:disable FormulaAudit/OptionDeclarations, Style/DisableCopsWithinSourceCodeDirective
-    depends_on "bzip2"
-    depends_on "ncurses"
-    depends_on "zlib"
-  end
-
+  uses_from_macos "bzip2"
   uses_from_macos "libxcrypt"
+  uses_from_macos "ncurses"
+  uses_from_macos "zlib"
 
   resource "setuptools" do
     url "https://files.pythonhosted.org/packages/b2/40/4e00501c204b457f10fe410da0c97537214b2265247bc9a5bc6edd55b9e4/setuptools-44.1.1.zip"
@@ -49,6 +32,30 @@ class PythonAT2 < Formula
   resource "wheel" do
     url "https://files.pythonhosted.org/packages/c0/6c/9f840c2e55b67b90745af06a540964b73589256cb10cc10057c87ac78fc2/wheel-0.37.1.tar.gz"
     sha256 "e9a504e793efbca1b8e0e9cb979a249cf4a0a7b5b8c9e8b65a5e39d49529c1c4"
+  end
+
+  # Security fixes backported by Gentoo, up to 2022, and what their tests need.
+  patch do
+    url "https://distfiles.gentoo.org/pub/proj/python/patchsets/2.7/python-gentoo-patches-2.7.18_p16.tar.xz"
+    sha256 "e6ad71d76e8fcf6f263777c18fca9910ba6b870bce7eaaa270c37d95d16661ce"
+    apply "0001-bpo-39017-Avoid-infinite-loop-in-the-tarfile-module-.patch",
+          "0002-bpo-39503-CVE-2020-8492-Fix-AbstractBasicAuthHandler.patch",
+          "0003-bpo-39603-Prevent-header-injection-in-http-methods-G.patch",
+          "0004-bpo-42051-Reject-XML-entity-declarations-in-plist-fi.patch",
+          "0005-bpo-41944-No-longer-call-eval-on-content-received-vi.patch",
+          "0006-bpo-40791-Make-compare_digest-more-constant-time.-GH.patch",
+          "0007-3.6-closes-bpo-42938-Replace-snprintf-with-Python-un.patch",
+          "0008-3.6-bpo-42967-only-use-as-a-query-string-separator-G.patch",
+          "0009-py2-ize-the-CJK-codec-test.patch",
+          "0010-3.6-bpo-43285-Make-ftplib-not-trust-the-PASV-respons.patch",
+          "0011-bpo-43075-Fix-ReDoS-in-urllib-AbstractBasicAuthHandl.patch",
+          "0012-3.9-bpo-43882-urllib.parse-should-sanitize-urls-cont.patch",
+          "0013-Backport-bpo-44022-Fix-http-client-infinite-line-rea.patch",
+          "0014-bpo-43124-Fix-smtplib-multiple-CRLF-injection-GH-259.patch",
+          "0015-bpo-42278-Use-tempfile.TemporaryDirectory-rather-tha.patch",
+          "0016-Fix-accidentally-leaving-one-sub-test-commented-out.patch",
+          "0017-bpo-46811-Make-test-suite-support-Expat-2.4.5-GH-314.patch",
+          "0018-bpo-46756-Fix-authorization-check-in-urllib.request-.patch"
   end
 
   # patch for MACOSX_DEPLOYMENT_TARGET on macOS >= 11.0
@@ -91,13 +98,20 @@ class PythonAT2 < Formula
     sha256 "f2a3b73b1660f0443eb75f696660e989667da37728e56f0517ece892e5a6dccb"
   end
 
+  # Fixes for ctypes on newer Macs, and for a test.
+  patch do
+    file "patches/python@2/0008-ctypes-copy-large-structures-passed-by-value-on-arm64.patch"
+  end
+  patch do
+    file "patches/python@2/0009-ctypes-find-libraries-in-the-macOS-shared-cache.patch"
+  end
+  patch do
+    file "patches/python@2/0010-distutils-tests-allow-macOS-versions-without-a-minor.patch"
+  end
+
   def lib_cellar
     prefix / (OS.mac? ? "Frameworks/Python.framework/Versions/2.7" : "") /
       "lib/python2.7"
-  end
-
-  def site_packages_cellar
-    lib_cellar/"site-packages"
   end
 
   # The HOMEBREW_PREFIX location of site-packages.
@@ -116,9 +130,9 @@ class PythonAT2 < Formula
       --enable-ipv6
       --datarootdir=#{share}
       --datadir=#{share}
-      #{OS.mac? ? "--enable-framework=#{frameworks}" : "--enable-shared"}
       --without-ensurepip
     ]
+    args << (OS.mac? ? "--enable-framework=#{frameworks}" : "--enable-shared")
 
     # See upstream bug report from 22 Jan 2018 "Significant performance problems
     # with Python 2.7 built with clang 3.x or 4.x"
@@ -135,7 +149,7 @@ class PythonAT2 < Formula
     ldflags  = []
     cppflags = []
 
-    if OS.mac? && MacOS.sdk_path_if_needed
+    if OS.mac?
       # Help Python's build system (setuptools/pip) to build things on SDK-based systems
       # The setup.py looks at "-isysroot" to get the sysroot (and not at --sysroot)
       cflags  << "-isysroot #{MacOS.sdk_path}" << "-I#{MacOS.sdk_path}/usr/include"
@@ -146,34 +160,41 @@ class PythonAT2 < Formula
       cflags  << "-I#{MacOS.sdk_path}/System/Library/Frameworks/Tk.framework/Versions/8.5/Headers"
     end
 
+    if OS.mac?
+      # setup.py only finds gdbm by itself when Homebrew is in /usr/local.
+      cppflags << "-I#{formula_opt_include("gdbm")}"
+      ldflags << "-L#{formula_opt_lib("gdbm")}"
+    end
+
     # Python's setup.py parses CPPFLAGS and LDFLAGS to learn search
     # paths for the dependencies of the compiled extension modules.
     # See Homebrew/linuxbrew#420, Homebrew/linuxbrew#460, and Homebrew/linuxbrew#875
     unless OS.mac?
       if build.bottle?
         # Configure Python to use cc and c++ to build extension modules.
-        ENV["CC"] = "cc"
-        ENV["CXX"] = "c++"
+        generic = %w[cc c++]
+        ENV["CC"] = generic.first
+        ENV["CXX"] = generic.last
       end
       cppflags << ENV.cppflags << " -I#{HOMEBREW_PREFIX}/include"
       ldflags << ENV.ldflags << " -L#{HOMEBREW_PREFIX}/lib"
     end
 
     # Avoid linking to libgcc https://code.activestate.com/lists/python-dev/112195/
-    args << "MACOSX_DEPLOYMENT_TARGET=#{MacOS.version}"
+    args << "MACOSX_DEPLOYMENT_TARGET=#{MacOS.version}" if OS.mac?
 
     # We want our readline and openssl! This is just to outsmart the detection code,
     # superenv handles that cc finds includes/libs!
     inreplace "setup.py" do |s|
       s.gsub! "do_readline = self.compiler.find_library_file(lib_dirs, 'readline')",
-              "do_readline = '#{Formula["readline"].opt_lib}/libhistory.dylib'"
-      s.gsub! "/usr/local/ssl", Formula["openssl@1.1"].opt_prefix
+              "do_readline = '#{formula_opt_lib("readline")}/libhistory.dylib'"
+      s.gsub! "/usr/local/ssl", formula_opt_prefix("sambrightman/patience/openssl@1.1")
     end
 
     inreplace "setup.py" do |s|
       s.gsub! "sqlite_setup_debug = False", "sqlite_setup_debug = True"
       s.gsub! "for d_ in inc_dirs + sqlite_inc_paths:",
-              "for d_ in ['#{Formula["sqlite"].opt_include}']:"
+              "for d_ in ['#{formula_opt_include("sqlite")}']:"
 
       # Allow sqlite3 module to load extensions:
       # https://docs.python.org/library/sqlite3.html#f1
@@ -234,65 +255,18 @@ class PythonAT2 < Formula
     end
 
     # Remove the site-packages that Python created in its Cellar.
-    site_packages_cellar.rmtree
+    rm_r lib_cellar/"site-packages"
 
     (libexec/"setuptools").install resource("setuptools")
     (libexec/"pip").install resource("pip")
     (libexec/"wheel").install resource("wheel")
-  end
-
-  def post_install
-    # Avoid conflicts with lingering unversioned files from Python 3
-    rm_f %W[
-      #{HOMEBREW_PREFIX}/bin/easy_install
-      #{HOMEBREW_PREFIX}/bin/pip
-      #{HOMEBREW_PREFIX}/bin/wheel
-    ]
-
-    # Fix up the site-packages so that user-installed Python software survives
-    # minor updates, such as going from 2.7.0 to 2.7.1:
-
-    # Create a site-packages in HOMEBREW_PREFIX/lib/python2.7/site-packages
-    site_packages.mkpath
-
-    # Symlink the prefix site-packages into the cellar.
-    site_packages_cellar.unlink if site_packages_cellar.exist?
-    site_packages_cellar.parent.install_symlink site_packages
-
-    # Write our sitecustomize.py
-    rm_rf Dir["#{site_packages}/sitecustomize.py[co]"]
-    (site_packages/"sitecustomize.py").atomic_write(sitecustomize) if OS.mac?
-
-    # Remove old setuptools installations that may still fly around and be
-    # listed in the easy_install.pth. This can break setuptools build with
-    # zipimport.ZipImportError: bad local file header
-    # setuptools-0.9.5-py3.3.egg
-    rm_rf Dir["#{site_packages}/setuptools*"]
-    rm_rf Dir["#{site_packages}/distribute*"]
-    rm_rf Dir["#{site_packages}/pip[-_.][0-9]*", "#{site_packages}/pip"]
-
-    setup_args = ["-s", "setup.py", "--no-user-cfg", "install", "--force",
-                  "--verbose",
-                  "--single-version-externally-managed",
-                  "--record=installed.txt",
-                  "--install-scripts=#{bin}",
-                  "--install-lib=#{site_packages}"]
-
-    (libexec/"setuptools").cd { system "#{bin}/python", *setup_args }
-    (libexec/"pip").cd { system "#{bin}/python", *setup_args }
-    (libexec/"wheel").cd { system "#{bin}/python", *setup_args }
-
-    # When building from source, these symlinks will not exist, since
-    # post_install happens after linking.
-    %w[pip pip2 pip2.7 easy_install easy_install-2.7 wheel].each do |e|
-      (HOMEBREW_PREFIX/"bin").install_symlink bin/e
-    end
+    (libexec/"sitecustomize.py").write sitecustomize if OS.mac?
 
     # Help distutils find brewed stuff when building extensions
-    include_dirs = [HOMEBREW_PREFIX/"include", Formula["openssl@1.1"].opt_include,
-                    Formula["sqlite"].opt_include]
-    library_dirs = [HOMEBREW_PREFIX/"lib", Formula["openssl@1.1"].opt_lib,
-                    Formula["sqlite"].opt_lib]
+    include_dirs = [HOMEBREW_PREFIX/"include", formula_opt_include("sambrightman/patience/openssl@1.1"),
+                    formula_opt_include("sqlite")]
+    library_dirs = [HOMEBREW_PREFIX/"lib", formula_opt_lib("sambrightman/patience/openssl@1.1"),
+                    formula_opt_lib("sqlite")]
 
     cfg = lib_cellar/"distutils/distutils.cfg"
     cfg.atomic_write <<~EOS
@@ -303,6 +277,63 @@ class PythonAT2 < Formula
       include_dirs=#{include_dirs.join ":"}
       library_dirs=#{library_dirs.join ":"}
     EOS
+  end
+
+  post_install_steps do
+    # Fix up the site-packages so that user-installed Python software survives
+    # minor updates, such as going from 2.7.0 to 2.7.1: keep it in
+    # HOMEBREW_PREFIX, and symlink it into the cellar.
+    mkdir_p "{{HOMEBREW_PREFIX}}/lib/python2.7/site-packages"
+    on_macos do
+      symlink "{{HOMEBREW_PREFIX}}/lib/python2.7/site-packages",
+              "{{prefix}}/Frameworks/Python.framework/Versions/2.7/lib/python2.7/site-packages", overwrite: true
+      remove "{{HOMEBREW_PREFIX}}/lib/python2.7/site-packages/sitecustomize.py*"
+      symlink "{{libexec}}/sitecustomize.py",
+              "{{HOMEBREW_PREFIX}}/lib/python2.7/site-packages/sitecustomize.py", overwrite: true
+    end
+    on_linux do
+      symlink "{{HOMEBREW_PREFIX}}/lib/python2.7/site-packages",
+              "{{prefix}}/lib/python2.7/site-packages", overwrite: true
+    end
+
+    # Remove old setuptools installations that may still fly around and be
+    # listed in the easy_install.pth. This can break setuptools build with
+    # zipimport.ZipImportError: bad local file header
+    # setuptools-0.9.5-py3.3.egg
+    remove ["{{HOMEBREW_PREFIX}}/lib/python2.7/site-packages/setuptools*",
+            "{{HOMEBREW_PREFIX}}/lib/python2.7/site-packages/distribute*",
+            "{{HOMEBREW_PREFIX}}/lib/python2.7/site-packages/pip[-_.][0-9]*",
+            "{{HOMEBREW_PREFIX}}/lib/python2.7/site-packages/pip"], recursive: true
+
+    run "{{bin}}/python",
+        args:           ["-s", "setup.py", "--no-user-cfg", "install", "--force", "--verbose",
+                         "--single-version-externally-managed", "--record=installed.txt",
+                         "--install-scripts={{bin}}",
+                         "--install-lib={{HOMEBREW_PREFIX}}/lib/python2.7/site-packages"],
+        chdir:          "{{libexec}}/setuptools",
+        writable_paths: ["{{prefix}}", "{{HOMEBREW_PREFIX}}/lib/python2.7"]
+    run "{{bin}}/python",
+        args:           ["-s", "setup.py", "--no-user-cfg", "install", "--force", "--verbose",
+                         "--single-version-externally-managed", "--record=installed.txt",
+                         "--install-scripts={{bin}}",
+                         "--install-lib={{HOMEBREW_PREFIX}}/lib/python2.7/site-packages"],
+        chdir:          "{{libexec}}/pip",
+        writable_paths: ["{{prefix}}", "{{HOMEBREW_PREFIX}}/lib/python2.7"]
+    run "{{bin}}/python",
+        args:           ["-s", "setup.py", "--no-user-cfg", "install", "--force", "--verbose",
+                         "--single-version-externally-managed", "--record=installed.txt",
+                         "--install-scripts={{bin}}",
+                         "--install-lib={{HOMEBREW_PREFIX}}/lib/python2.7/site-packages"],
+        chdir:          "{{libexec}}/wheel",
+        writable_paths: ["{{prefix}}", "{{HOMEBREW_PREFIX}}/lib/python2.7"]
+
+    # These do not exist yet when the formula is linked, before this runs.
+    symlink "{{bin}}/pip", "{{HOMEBREW_PREFIX}}/bin/pip", overwrite: true
+    symlink "{{bin}}/pip2", "{{HOMEBREW_PREFIX}}/bin/pip2", overwrite: true
+    symlink "{{bin}}/pip2.7", "{{HOMEBREW_PREFIX}}/bin/pip2.7", overwrite: true
+    symlink "{{bin}}/easy_install", "{{HOMEBREW_PREFIX}}/bin/easy_install", overwrite: true
+    symlink "{{bin}}/easy_install-2.7", "{{HOMEBREW_PREFIX}}/bin/easy_install-2.7", overwrite: true
+    symlink "{{bin}}/wheel", "{{HOMEBREW_PREFIX}}/bin/wheel", overwrite: true
   end
 
   def sitecustomize
@@ -375,7 +406,7 @@ class PythonAT2 < Formula
     # and it can occur that building sqlite silently fails if OSX's sqlite is used.
     system "#{bin}/python", "-c", "import sqlite3"
     # Check if some other modules import. Then the linked libs are working.
-    system "#{bin}/python", "-c", "import Tkinter; root = Tkinter.Tk()" if OS.mac?
+    system "#{bin}/python", "-c", "import Tkinter" if OS.mac?
     system "#{bin}/python", "-c", "import gdbm"
     system "#{bin}/python", "-c", "import zlib"
     system bin/"pip", "list", "--format=columns"
