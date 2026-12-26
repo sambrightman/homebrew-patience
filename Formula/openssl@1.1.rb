@@ -13,6 +13,13 @@ class OpensslAT11 < Formula
   revision 1
   version_scheme 1
 
+  bottle do
+    root_url "https://github.com/sambrightman/homebrew-patience/releases/download/openssl@1.1-1.1.1w_1"
+    sha256 arm64_tahoe:  "d40ded3ddad77393ae527e730bf6ce982193caa1abb5684d7ce36e981a253e5c"
+    sha256 tahoe:        "c3adde96ad2c9d3a16c42f96dd164c1e230fffc5baf9af774a6e2443d0905dca"
+    sha256 x86_64_linux: "3b6762a6ae8e9280349cd5dde2d8e1c73a669bc8addd4a17957bf3d351b10491"
+  end
+
   keg_only :versioned_formula
 
   depends_on "ca-certificates"
